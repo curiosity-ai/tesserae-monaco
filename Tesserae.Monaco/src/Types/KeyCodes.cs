@@ -7,7 +7,7 @@ namespace Tesserae.Monaco
     /// <c>KeyboardEvent.keyCode</c>, and not ASCII. Combine with <see cref="KeyMod"/> to build the
     /// keybindings an editor action is bound to.
     ///
-    /// Generated from monaco-editor 0.56.0's <c>monaco.d.ts</c>; re-generate if the pin moves.
+    /// Generated from monaco-editor 0.56.0's <c>monaco.d.ts</c> (values checked unchanged in 0.58.0); re-check if the pin moves.
     /// </summary>
     [Enum(Emit.Value)]
     public enum KeyCode

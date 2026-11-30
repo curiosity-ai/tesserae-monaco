@@ -205,9 +205,9 @@ a clean `npm ci && npm run bundle` was verified byte-identical to the `monaco/` 
 If you bump the `monaco-editor` pin, re-run the browser verification below — worker entry-point paths
 and the CSS-import situation have both changed between minor versions.
 
-## Dependency pins: monaco-editor 0.57.0, and dompurify is not ours to override
+## Dependency pins: monaco-editor 0.58.0, and dompurify is not ours to override
 
-`monaco-editor` is pinned exactly (0.57.0); esbuild floats on `^0.28`.
+`monaco-editor` is pinned exactly (0.58.0); esbuild floats on `^0.28`.
 
 **`npm audit` reports a critical `dompurify` advisory (<= 3.4.16), and an npm `overrides` entry does nothing
 about it.** Monaco does not import the `dompurify` package: `esm/vs/base/browser/domSanitize.js` imports
@@ -219,12 +219,18 @@ what ships but can only be fixed by a Monaco release that vendors a newer DOMPur
 in the build would be a patched copy of Monaco's code, which the bundle script deliberately never does. Check
 the vendored version on each pin bump (`head -c 200 node_modules/monaco-editor/esm/vs/base/browser/dompurify/dompurify.js`).
 Monaco feeds it markdown hover and suggest documentation (the hosts' own text), so exposure is low, but it
-is not zero.
+is not zero. **0.58.0 vendors DOMPurify 3.4.17**, past the advisory (the bundle's chunk carries `"3.4.17"`),
+so the finding is closed as of this pin; the rule above still decides the next one.
 
-Bump checklist run for 0.57.0, all unchanged from 0.56: `disposeInlineCompletions` still called unguarded,
-`setHoverDelegateFactory` still set by every `StandaloneCodeEditor`, `_onEditorMouseLeave` unchanged
-(`HoverEntryGuard` stays). Walked all 39 pages, Debug and Release, with the console watched; Lifecycle (114
-checks) and Pivots and Modals (174) pass; diff decorations (22) and completion rows arrive.
+Bump checklist run for 0.58.0: `disposeInlineCompletions` still called unguarded, `setHoverDelegateFactory`
+still set by every `StandaloneCodeEditor`, the `KeyCode` values `KeyCodes.cs` declares unchanged.
+`_onEditorMouseLeave` changed: it keeps the hover again when the leave's `relatedTarget` is inside the widget
+(see the hover-guard note below). 0.58 adds one runtime dependency, `@vscode/diff`, which the editor imports
+statically for its diff computer and esbuild bundles like any other module (the standalone build has no wasm
+path). The language set is unchanged: all 81 definitions folders are imported by `editor.main.js`, and the
+All Languages page checks each id. Walked all 43 pages in Release with the console watched; Lifecycle (114),
+Pivots and Modals (174), Collaboration (34) and All Languages (182) pass; diff decorations (22) arrive; a real
+mouse hover survives entering its tooltip; completion lists and inserts.
 
 ## The package ships a module entry, not just bundles
 
@@ -1110,9 +1116,12 @@ These were learned the hard way in Mosaik; don't simplify them away.
   use, the bug was reported as monaco-editor#2156 (2020), and vscode#142160 (March 2022, Monaco 0.34)
   fixed it by keeping the hover when the leave event's `relatedTarget` is inside the widget - the same
   test the guard makes. The resizable-hover rewrite later replaced that with the inset rectangle check
-  and nobody re-ran the 2020 case. Still present in 0.57.0 (the pin) and in
-  VS Code `main` at the time of writing, so the guard stays until a Monaco release carries a fix; it is
-  a no-op once one does. Re-check `_onEditorMouseLeave` in `contentHoverController.js` on each pin bump.
+  and nobody re-ran the 2020 case. Present through 0.57.0. **0.58.0 brings the `relatedTarget` test
+  back** (`_onEditorMouseLeave` returns early when it is inside `_contentWidget`), so the guard should now
+  be a no-op; it was left in for this bump, which verified the behaviour with it (the pointer entering the
+  tooltip keeps it) rather than without it. Removing it is a separate change that has to re-run the
+  1px-at-a-time walk from `Greet` into its tooltip with the guard gone. Re-check `_onEditorMouseLeave` in
+  `contentHoverController.js` on each pin bump.
 - **Closing a diff editor broke every suggest list on the page, so the bundle pins the hover-delegate
   factory.** `setHoverDelegateFactory` is a page-wide global, and every `StandaloneCodeEditor`
   constructor sets it to a factory bound to *its own* instantiation service. A diff editor builds its
@@ -1126,7 +1135,7 @@ These were learned the hard way in Mosaik; don't simplify them away.
   root instantiation service. It has to be a microtask, because the event fires inside the base
   constructor, before the subclass's own `setHoverDelegateFactory` call. And `withServices` is used
   because it waits for the first editor rather than initialising the services itself. Still needed in
-  0.57.0. On a pin bump, check `standaloneCodeEditor.js` for the `setHoverDelegateFactory` call.
+  0.58.0. On a pin bump, check `standaloneCodeEditor.js` for the `setHoverDelegateFactory` call.
   The Lifecycle page's test guards it (see "The lifecycle test" below).
 - **A diff editor's two models are ours to dispose.** Monaco does not dispose models handed to
   `setModel`, so `DiffViewer` disposes them itself — the inline versions in Mosaik leak one pair per
@@ -1227,10 +1236,10 @@ Two things this depends on, both easy to break:
   one visit creates one page's editors rather than every page's at startup — and leaving a page unmounts
   them. That is a feature: it exercises the components' disposal on every click.
 
-There are 41 pages in four groups: **Editors** (the components themselves, plus the diff's own API,
+There are 43 pages in four groups: **Editors** (the components themselves, plus the diff's own API,
 `Colorize`, Locked Lines and AI Variant), **Language services** (one page per provider — completion, hover documentation, signature
 help, inline completion, formatting, diagnostics, code actions, navigation, inlay hints and lenses, folding, links
-and colours, semantic tokens, a custom language, deferred grammars, and Monaco's bundled workers),
+and colours, semantic tokens, a custom language, deferred grammars, every language Monaco ships (All Languages, which tests itself), and Monaco's bundled workers),
 **Decorations and widgets**, and **Runtime and hosting** (options, events, actions and commands,
 several documents, several *editors*, themes, a modal, remount, persisted history, the multi-editor
 shell and the same shell as a whole page (Multi Editor Page, shaped like Mosaik's Build view), a
@@ -1513,6 +1522,30 @@ Habits that each save a wasted round of debugging when driving these pages with 
 - **Read the page only after the thing you are measuring has settled.** The diff's decorations arrive
   from the diff worker and the `greet` tokens after `RegisterLanguage` flushes; sampling immediately
   after load reports zero of either and looks like a real regression. Poll instead of sleeping once.
+
+### Every language Monaco ships (in the gallery)
+
+The **All Languages** page lists every language in Monaco's `src/languages/definitions` - 81 folders in 0.58.0,
+registering 89 ids (`cpp` registers `c` and `cpp`, `systemverilog` also `verilog`, `freemarker2` seven syntax
+variants, and `coffee`/`protobuf`/`solidity`/`sophia` register as `coffeescript`/`proto`/`sol`/`aes`), plus JSON from
+Monaco's JSON language service. `LanguageCatalog.cs` holds one snippet per id. Its test (182 checks, a few seconds)
+checks each id is registered, fails a language Monaco registers that the catalog does not list (ids from
+`RegisterLanguage` excluded, through `MonacoEditor.IsCustomLanguage`), and that each snippet tokenizes into at least two
+token types through `MonacoEditor.TokenizeAsync` - which waits for the grammar, since Monaco's own `tokenize` does not.
+**So on a pin bump, a new upstream language shows up as a failing check here; add its snippet to the catalog.**
+
+What it found: **JSON is not a Monarch grammar.** Its tokenizer is set by `jsonMode.setupMode`, which
+`languages/features/json/register.js` imports from `onLanguage("json")` - i.e. once a JSON *model* exists - and
+`colorize` / `tokenize` never encounter a language, they only resolve a registered tokenizer factory. So colorizing JSON
+on a page that has not shown a JSON document gives plain text (the gallery's own JSON card does, on a first visit).
+Monaco publishes no event for "this language's tokenizer is ready", so the package documents it rather than reaching into
+`TokenizationRegistry`; the test creates a model per language first, as an editor would, and polls JSON's tokens until
+the mode's import resolves.
+
+Upstream `main` was one language ahead of 0.58.0 when this page was written: `diff` (unified diffs and `git format-patch`
+mails, added 2026-11-30, not in any published build yet). It is deliberately not vendored - it arrives with the pin
+bump that carries it, and the test flags it until then. `definitions/test` upstream is the tokenizer test runner, not a
+language.
 
 ### The lifecycle test (in the gallery)
 

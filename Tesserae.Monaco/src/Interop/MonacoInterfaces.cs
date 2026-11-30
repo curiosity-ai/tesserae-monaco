@@ -388,6 +388,12 @@ namespace Tesserae.Monaco
         /// <summary>Highlights the code already inside an element, in place.</summary>
         void                  colorizeElement(HTMLElement element, ColorizeElementOptions options);
 
+        /// <summary>
+        /// Tokenizes a string line by line with the language's current tokenizer. Synchronous: a grammar
+        /// that has not loaded yet answers with the null tokenizer's single token per line.
+        /// </summary>
+        MonacoToken[][]       tokenize(string text, string languageId);
+
         /// <summary>Registers a command a code lens (or any other command reference) can name.</summary>
         IJsDisposable         registerCommand(string id, Action<object, object> handler);
 

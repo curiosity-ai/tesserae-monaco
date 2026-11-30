@@ -184,6 +184,18 @@ namespace Tesserae.Monaco
         public MarkdownString[] contents;
     }
 
+    /// <summary>
+    /// One token from <c>monaco.editor.tokenize</c>: where it starts in its line and its Monarch type,
+    /// which carries the grammar's <c>tokenPostfix</c> (<c>"keyword.cs"</c>, <c>"string.python"</c>).
+    /// </summary>
+    [ObjectLiteral]
+    public class MonacoToken
+    {
+        public int    offset;
+        public string type;
+        public string language;
+    }
+
     /// <summary>An entry from <c>monaco.languages.getLanguages()</c>.</summary>
     [ObjectLiteral]
     public class LanguageInfo

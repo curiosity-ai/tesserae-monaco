@@ -407,6 +407,12 @@ namespace Tesserae.Monaco
             }
         }
 
+        /// <summary>
+        /// Whether a language id was registered through <see cref="RegisterLanguage"/> - a language of
+        /// the host's own rather than one of the grammars Monaco ships.
+        /// </summary>
+        public static bool IsCustomLanguage(string languageId) => languageId is object && _registeredLanguages.Contains(languageId);
+
         private static void ApplyLanguage(LanguageDefinition language)
         {
             MonacoApi.languages.register(new LanguageRegistration
@@ -530,6 +536,25 @@ namespace Tesserae.Monaco
             if (string.IsNullOrWhiteSpace(languageId) || loadConfiguration is null) return;
 
             WhenLoaded(() => ApplyConfigurationFactory(languageId, loadConfiguration));
+        }
+
+        /// <summary>
+        /// Every language Monaco currently knows about, with its aliases and file extensions - the
+        /// grammars the bundle ships and any registered with <see cref="RegisterLanguage"/>.
+        /// </summary>
+        public static LanguageInfo[] GetLanguages()
+        {
+            if (!IsLoaded) return new LanguageInfo[0];
+
+            var languages = MonacoApi.languages.getLanguages();
+            var copy      = new LanguageInfo[languages.Length];
+
+            for (var i = 0; i < languages.Length; i++)
+            {
+                copy[i] = languages[i];
+            }
+
+            return copy;
         }
 
         /// <summary>Every language id Monaco currently knows about.</summary>
