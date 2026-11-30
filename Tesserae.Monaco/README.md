@@ -613,7 +613,7 @@ after the edit, so polling after typing reads the previous state.
 | `MonacoEditor.AssetsPath` | Folder holding `monaco.js`, its `chunks/` and the `*.worker.js` files (default `assets/js/monaco`, where the build copies them). Set before the first editor is built; the chunks and workers follow it automatically. |
 | `MonacoEditor.LoadAsync()` | Loads Monaco (at most once per page). Components await this themselves; call it to warm Monaco up, or before calling `monaco.*` directly. |
 | `MonacoEditor.IsLoaded` | Whether `monaco.*` is safe to call. |
-| `MonacoEditor.GetLanguageIds()` / `TryGetLanguageIdForExtension` | Monaco's language registry. |
+| `MonacoEditor.GetLanguages()` / `GetLanguageIds()` / `TryGetLanguageIdForExtension` / `IsCustomLanguage` | Monaco's language registry: every language with its aliases and extensions, and whether one was registered by the host. |
 | `MonacoEditor.RegisterLanguage(definition)` | A language of your own, eager or deferred. Idempotent per id. |
 | `MonacoEditor.SetTokenizer(id, …)` / `SetLanguageConfiguration(id, …)` | Replace the grammar or the configuration of a language that already exists, Monaco's own included. |
 | `MonacoEditor.RegisterCommand(id, handler)` / `CommandLink(id, argument)` | A command a link in hover or completion documentation runs, and the link that runs it — see [Documentation in hovers and completion details](#documentation-in-hovers-and-completion-details). |
@@ -621,6 +621,7 @@ after the edit, so polling after typing reads the previous state.
 | `MonacoEditor.WhenLoaded(action)` | Runs `action` once `monaco.*` is safe to touch — immediately if it already is, queued otherwise. The safe way to make any global Monaco call from application code, since most configuration happens while components are being built. |
 | `MonacoEditor.CreateModel` / `GetModel` / `GetModels` / `GetEditors` | Documents and editors Monaco currently holds. |
 | `MonacoEditor.GetMarkers` / `OnMarkersChanged` | Every squiggle on the page, the host's own and the workers'. |
+| `MonacoEditor.TokenizeAsync` | Monaco's tokens for each line of a string, after waiting for the language's grammar to load. |
 | `MonacoEditor.Colorize` / `ColorizeAsync` / `ColorizeElement` | Syntax-highlighted HTML with no editor instance — much cheaper than a `CodeViewer` for a snippet nobody will interact with. |
 | `MonacoEditor.CreateWebWorker` | A Monaco-managed worker running your own module. |
 | `MonacoEditor.ToPlainObject` | A structured-clone-safe copy, for a whole object graph crossing to a worker. For a plain array, `Script.ToArray` is the cheaper fix — a Transpose array carries a `$type` **function**, which `postMessage` refuses. |
@@ -631,7 +632,7 @@ an editor sits inside a modal, a panel or a split view.
 
 ## Which Monaco, and how it is built
 
-**monaco-editor 0.56.0**, pinned in `package.json` and bundled from its **ESM** build by
+**monaco-editor 0.58.0**, pinned in `package.json` and bundled from its **ESM** build by
 `build/bundle-monaco.mjs` (esbuild). Nothing Monaco-related is committed to this repo — the bundle is
 regenerated from the pinned npm package on every build and is gitignored.
 

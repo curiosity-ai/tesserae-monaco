@@ -237,6 +237,29 @@ namespace Tesserae.Monaco
         }
 
         /// <summary>
+        /// Tokenizes code with the language's Monarch grammar, one array of tokens per line, without
+        /// creating an editor. Waits for the grammar first: Monaco loads each language's tokenizer the
+        /// first time something asks for it, and its own <c>tokenize</c> does not wait, so a language
+        /// nothing has used yet would come back as one untyped token per line.
+        ///
+        /// What it waits for is a Monarch grammar. A tokenizer a language service installs is not one:
+        /// JSON's comes with its language mode, which Monaco imports only once a JSON model exists, so
+        /// tokenizing (or colorizing) JSON before any JSON editor or model was created gives untyped tokens.
+        /// </summary>
+        public static async Task<MonacoToken[][]> TokenizeAsync(string code, string language)
+        {
+            if (!IsLoaded || code is null) return new MonacoToken[0][];
+
+            language = language ?? "plaintext";
+
+            // colorize awaits TokenizationRegistry.getOrCreate, which is what loads the grammar; Monaco
+            // has no public API that waits for a language's tokenizer and does nothing else.
+            await ColorizeAsync("", language);
+
+            return MonacoApi.editor.tokenize(code, language);
+        }
+
+        /// <summary>
         /// Highlights the code already inside an element, in place. Monaco reads the language from the
         /// element's <c>data-lang</c> attribute unless <paramref name="mimeTypeOrLanguage"/> says otherwise.
         /// </summary>
