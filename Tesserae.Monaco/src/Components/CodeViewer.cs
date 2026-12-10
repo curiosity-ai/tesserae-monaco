@@ -26,6 +26,8 @@ namespace Tesserae.Monaco
 
         protected override CodeViewer Self => this;
 
+        protected override bool WrapsWhenCompact => true;
+
         internal CodeViewer(bool autoHeight)
         {
             _autoHeight = autoHeight;
@@ -68,6 +70,8 @@ namespace Tesserae.Monaco
             options.occurrencesHighlight = "off";
             options.renderLineHighlight  = "none";
             options.contextmenu          = _editable;
+
+            ApplyResponsiveOptions(options, container);
 
             FinishOptions(options, OptionSetters, _configureOptions);
 

@@ -61,6 +61,15 @@ namespace Tesserae.Monaco
         public string      wrappingIndent;
         public bool        scrollBeyondLastLine;
 
+        /// <summary>The fewest digits the line-number gutter is sized for. Monaco's default is 5.</summary>
+        public int         lineNumbersMinChars;
+
+        /// <summary>The width of the strip between the line numbers and the text, in pixels. Monaco's default is 10.</summary>
+        public double      lineDecorationsWidth;
+
+        /// <summary>When the folding chevrons show: <c>"always"</c>, <c>"never"</c> or <c>"mouseover"</c> (the default).</summary>
+        public string      showFoldingControls;
+
         /// <summary>How many columns past the longest line the editor can scroll.</summary>
         public double      scrollBeyondLastColumn;
 
@@ -207,6 +216,8 @@ namespace Tesserae.Monaco
         public string vertical;
         public string horizontal;
         public bool   useShadows;
+        public double verticalScrollbarSize;
+        public double horizontalScrollbarSize;
     }
 
     [ObjectLiteral]

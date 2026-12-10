@@ -202,7 +202,28 @@ the result more than the list did:
 
 ## Open
 
-Nothing outstanding. The one entry that lived here is now fixed:
+Phones and tablets (`src/Touch/`, see [CLAUDE.md](CLAUDE.md) "Phones and tablets"). Done and verified in Chromium
+device emulation: scroll chaining with momentum, press-and-hold selection (text and lines), the touch action bar,
+pinch to zoom, no soft keyboard on a read-only tap, the compact layout, `OnLineNumberClick` / `HighlightLines`.
+Left:
+
+- [ ] **Real devices.** iOS Safari and Android Chrome on hardware: the iOS focus zoom fix (`@supports
+      (-webkit-touch-callout: none)`), `inputmode="none"` / `virtualkeyboardpolicy="manual"` keeping the keyboard
+      down on a read-only `EditContext` element, Safari's clipboard prompt for Paste, and how the momentum feels.
+      Chromium emulation cannot show a soft keyboard.
+- [ ] **The soft keyboard covering the caret.** Nothing follows `visualViewport` yet; a full-height editor whose
+      caret ends up under the keyboard relies on the browser scrolling the focused input into view.
+- [ ] **Gutter pans scroll the page, not the editor.** Monaco does not make the gutter a gesture target, so a
+      swipe that starts on the line numbers is the browser's. Consistent with a link-heavy gutter, inconsistent
+      with the text beside it.
+- [ ] **Selection handles.** A touch selection is adjusted by holding again and dragging; there are no draggable
+      ends as on a native selection.
+- [ ] **`DiffViewer` compact layout.** Both sides get the touch behaviours; the gutter narrowing and wrapping are
+      `CodeEditor`/`CodeViewer` only (Monaco's diff already goes inline below 900px).
+- [ ] **A self-testing gallery page for touch** (`SampleTest` driving synthetic `TouchEvent`s), so it is checked
+      the way Lifecycle is rather than by a script kept outside the repository.
+
+The modal stall that used to be the only entry here is fixed:
 
 - [x] **Opening a modal containing an editor stalled rendering** — a compositing question, as suspected,
       and not a dispose one. Monaco's 16.7-million-pixel scroll layer inside an ancestor animating from

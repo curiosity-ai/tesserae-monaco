@@ -18,6 +18,7 @@ Tesserae.Monaco/               the package
   src/MonacoEditor.Runtime.cs  loading, themes, custom languages, the overflow-widget host
   src/Components/              MonacoComponent (lifecycle base), CodeEditor, CodeViewer, DiffViewer
   src/MultiEditor/             MultiEditor (tree + tabs shell) and EditorDocument - see below
+  src/Touch/                   touch gestures, the touch action bar, line links - see "Phones and tablets"
   src/Interop/                 [External] declarations of the `monaco` object - see below
   src/Types/                   [ObjectLiteral] interop types, CodeDiagnostic, CodeContext, LanguageDefinition
   build/bundle-monaco.mjs      esbuild: Monaco's ESM build -> the scripts we ship
@@ -1236,8 +1237,8 @@ Two things this depends on, both easy to break:
   one visit creates one page's editors rather than every page's at startup — and leaving a page unmounts
   them. That is a feature: it exercises the components' disposal on every click.
 
-There are 43 pages in four groups: **Editors** (the components themselves, plus the diff's own API,
-`Colorize`, Locked Lines and AI Variant), **Language services** (one page per provider — completion, hover documentation, signature
+There are 44 pages in four groups: **Editors** (the components themselves, plus the diff's own API,
+`Colorize`, Locked Lines, AI Variant and Phones and Tablets), **Language services** (one page per provider — completion, hover documentation, signature
 help, inline completion, formatting, diagnostics, code actions, navigation, inlay hints and lenses, folding, links
 and colours, semantic tokens, a custom language, deferred grammars, every language Monaco ships (All Languages, which tests itself), and Monaco's bundled workers),
 **Decorations and widgets**, and **Runtime and hosting** (options, events, actions and commands,
@@ -1411,6 +1412,75 @@ updates both editors on the page at once (`getRawOptions()`, tab size on the mod
 writes the record; a reload keeps all of it, including the tab size; the dialog reopens with the saved values;
 Reset removes the key and returns every editor to the sample's defaults; the lifecycle test still passes
 (114 checks) and the console stays clean.
+
+## Phones and tablets: what Monaco does with a finger, and what `src/Touch/` adds
+
+Monaco's touch handling is `base/browser/touch.js` (`Gesture`) plus `editor/browser/controller/pointerHandler.js`.
+`Gesture` listens for touch events on the **document**, turns them into three custom events dispatched on the
+editor's text layer (`.lines-content`) - `-monaco-gesturetap`, `-monaco-gesturechange` (a pan, and afterwards its
+momentum) and `-monaco-gesturecontextmenu` (a 700ms hold) - and `preventDefault`s the native touch events whenever it
+dispatched one. `PointerHandler` picks `PointerEventHandler` on a phone UA (`isIOS`, or Android + "Mobi"; iPadOS reports
+"Macintosh" and still counts, through `maxTouchPoints`) and `TouchHandler` elsewhere that has `TouchEvent`: a tap moves
+the caret (a second one within 400ms selects a word, phone handler only), a pan calls `deltaScrollNow`, a hold opens
+the context menu. Touches on the **gutter** are not `Gesture` targets: they reach the page natively, and a tap there
+arrives as an ordinary `onMouseDown` (line numbers select the line, chevrons fold).
+
+What that left a phone without, measured in Chromium device emulation (iPhone 13, Pixel 7, iPad Pro 11) on the
+gallery before the change:
+
+- **Scroll trap.** A pan that hits the editor's edge goes nowhere (editor at top, swipe down 300px: page 930 -> 930),
+  and an auto-height viewer swallows every vertical pan (Auto Height page: 654 -> 654).
+- **No touch selection** beyond a double tap on one word, and **nothing to copy with**: Monaco draws its own
+  selection, so the OS callout never appears. A hold in a viewer did nothing at all (its context menu is off).
+- **Pinch did nothing** - Monaco cancels the touches, so the page does not zoom either.
+- **A read-only viewer raises the soft keyboard** on a tap: the focused input is Monaco's `EditContext` div, or its
+  textarea, which Monaco only marks `readonly` when `domReadOnly` is also on.
+- **A 390px phone spent 62 of a 300px editor on the gutter**, long lines ran off the right, and the folding chevrons
+  never showed (they appear on hover).
+- **iOS zooms into Monaco's 12px textarea** on focus (any field under 16px). Not reproducible in Chromium; from the
+  source (`TextAreaEditContext._doRender` sets the editor's font size inline) and WebKit's documented rule.
+
+`TouchSupport` (one per `EditorSurface`, so every editor, viewer and both diff sides) fixes the first four by
+listening in the **capture phase on the editor's DOM node**. Monaco's gesture events do not bubble, but capture still
+runs on an ancestor before the target, so each one can be seen first and stopped. A pan is applied *here* with
+`setScrollPosition` instead of by Monaco, which is what reveals the part the editor clamped away, and that part goes to
+the nearest scrollable ancestor (`document.scrollingElement` last), along the pan's main axis only. Momentum comes for
+free: `Gesture`'s inertia is more change events on the same node. A hold of 450ms (shorter than Monaco's 700ms) starts
+a selection - word under the finger, whole lines on the gutter - and from then until the next touchstart every gesture
+event is stopped: the drag must not pan, and the hold must not also open the context menu. The raw `touchmove` listener
+is non-passive only to `preventDefault` a selection drag or a pinch that began on the gutter, which Monaco would leave
+to the page; Monaco already registers a non-passive one on the document, so it costs nothing new. A pen is left alone
+(Monaco selects with one).
+
+`TouchActionBar` is a Monaco content widget (so it lives in the shared overflow host and scrolls with the text) built
+from Tesserae buttons. It takes no focus (`pointerdown`/`mousedown` are cancelled) so the soft keyboard of an editor
+being typed into stays up, and it watches the document for a `pointerdown` elsewhere only while it is shown.
+Copy/Paste go through `navigator.clipboard` (secure context). `TouchStyles` is the one stylesheet (the bar, the line
+highlight, and the iOS textarea rule under `@supports (-webkit-touch-callout: none)`, which only iOS WebKit matches).
+
+`Responsive` (on by default) is the layout half. It only switches when the editor is narrower than the breakpoint
+**and** the device is coarse-pointer or the window itself is that narrow, so an editor in a desktop side panel keeps
+the desktop layout - that, and writing Monaco's own defaults in the wide case, is what keeps desktop unchanged
+(Code Viewer and Code Editor at 1366px, light and dark, before and after: 16 stray pixels differ outside the sidebar,
+none in an editor). It re-decides on every `Layout()` (the `ResizeObserver`), and a typed setter for any key it writes wins:
+the patch re-applies the host's setters for those keys only, so a pinch-zoomed font size survives a rotation.
+
+Things that look like bugs and are not:
+
+- **Monaco's `iPadShowKeyboard` widget** (a keyboard glyph, bottom right) appears in any editable editor on an iOS UA.
+  It is Monaco's, it is left alone, and it covers a few characters on a phone.
+- **`NotAllowedError: Failed to execute 'write' on 'Clipboard'` and an uncaught `Canceled`** on every click under an
+  iOS UA in Chromium: Monaco's `BrowserClipboardService` installs its Safari workaround (a pending `clipboard.write`
+  per click) from the UA. Real Safari accepts it; Chromium without the permission refuses. Emulation noise - grant
+  `clipboard-read`/`clipboard-write` in the context.
+- **The Lifecycle test fails "hover in alpha" (3 checks) under Pixel 7 emulation**, on `main` as well: pre-existing.
+- **Monaco's context menu renders into a shadow root** (`useShadowDOM`, except on iOS), so
+  `document.querySelector('.monaco-menu')` does not find an open one.
+
+Driving it from Playwright: `newContext({ ...devices['Pixel 7'] })` and CDP `Input.dispatchTouchEvent` (touchStart /
+touchMove / touchEnd, two `touchPoints` for a pinch); hold 600ms for a selection. `page.touchscreen.tap` cannot hold.
+What emulation cannot show: the soft keyboard, the iOS focus zoom, IME on a real keyboard, Safari's clipboard prompts,
+momentum feel. The **Phones and Tablets** page is the demo.
 
 ## Several surfaces on one page
 

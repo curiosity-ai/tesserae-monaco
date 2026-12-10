@@ -27,6 +27,59 @@ namespace Tesserae.Monaco
         {
             _editor      = editor;
             _disposables = disposables ?? new DisposableBag();
+            Touch        = new TouchSupport(editor, _disposables);
+        }
+
+        /// <summary>The editor's touch handling - see <see cref="TouchOptions"/>.</summary>
+        internal TouchSupport Touch { get; }
+
+        private IEditorDecorationsCollection _highlightedLines;
+
+        /// <summary>
+        /// Reports a click or tap on the line numbers, and by touch a press-and-drag down them, with the lines
+        /// chosen. Shift extends from the previous click. The editor's own response - selecting the lines - still
+        /// happens; this is for what a host does on top, typically a permalink (<c>#L12-L20</c>).
+        /// </summary>
+        public EditorSurface OnLineNumberClick(Action<LineNumberClick> handler)
+        {
+            Touch.OnLineNumberClick(handler);
+
+            return this;
+        }
+
+        /// <summary>
+        /// Marks lines as the ones a link points at: tinted in the selection colour, with a bar in the gutter.
+        /// Replaces any lines highlighted before. Pair with <c>RevealLineInCenter</c> to bring them into view.
+        /// </summary>
+        public EditorSurface HighlightLines(int firstLine, int lastLine)
+        {
+            var first = Math.Min(firstLine, lastLine);
+            var last  = Math.Max(firstLine, lastLine);
+
+            var decoration = new TextDecoration
+            {
+                range   = Ranges.Lines(first, last),
+                options = new DecorationOptions
+                {
+                    isWholeLine               = true,
+                    className                 = TouchStyles.LineHighlight,
+                    linesDecorationsClassName = TouchStyles.LineMarker,
+                    description               = "tssm-highlighted-lines"
+                }
+            };
+
+            if (_highlightedLines is null) _highlightedLines = _editor.createDecorationsCollection(new[] { decoration });
+            else                           _highlightedLines.set(new[] { decoration });
+
+            return this;
+        }
+
+        /// <summary>Removes the highlight <see cref="HighlightLines"/> put on.</summary>
+        public EditorSurface ClearHighlightedLines()
+        {
+            _highlightedLines?.clear();
+
+            return this;
         }
 
         /// <summary>
