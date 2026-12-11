@@ -32,6 +32,14 @@ namespace Tesserae.Monaco
         public double height;
     }
 
+    /// <summary>A scroll target, matching Monaco's <c>INewScrollPosition</c>. An axis left unset stays where it is.</summary>
+    [ObjectLiteral]
+    public class ScrollPositionChange
+    {
+        public double scrollTop;
+        public double scrollLeft;
+    }
+
     /// <summary>A single text replacement, matching Monaco's <c>ISingleEditOperation</c>.</summary>
     [ObjectLiteral]
     public class TextEdit

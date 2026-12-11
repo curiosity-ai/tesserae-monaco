@@ -56,6 +56,8 @@ namespace Tesserae.Monaco
 
         protected override CodeEditor Self => this;
 
+        protected override bool OffersTouchInfo => _onHover is object;
+
         internal CodeEditor(bool autoHeight)
         {
             _autoHeight = autoHeight;
@@ -735,6 +737,8 @@ namespace Tesserae.Monaco
             options.suggestFontSize    = 10;
             options.inlineSuggest      = new InlineSuggestOptions { enabled = true, showToolbar = "always" };
             options.hover              = new HoverOptions { enabled = true, sticky = true, delay = HOVER_REQUEST_DELAY_MS, hidingDelay = 300 };
+
+            ApplyResponsiveOptions(options, container);
 
             FinishOptions(options, OptionSetters, _configureOptions);
 

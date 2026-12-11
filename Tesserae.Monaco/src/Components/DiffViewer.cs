@@ -212,6 +212,30 @@ namespace Tesserae.Monaco
             return this;
         }
 
+        private TouchOptions _touchOptions = TouchOptions.Default();
+
+        /// <summary>
+        /// Adjusts how both sides answer a finger - see <see cref="TouchOptions"/>. Everything is on by default and
+        /// reacts to touch input only.
+        /// </summary>
+        public DiffViewer Touch(Action<TouchOptions> configure)
+        {
+            configure?.Invoke(_touchOptions);
+
+            return this;
+        }
+
+        /// <summary>Turns every touch behaviour on (the default) or off, leaving touch to Monaco alone.</summary>
+        public DiffViewer Touch(bool enabled)
+        {
+            _touchOptions = enabled ? TouchOptions.Default() : TouchOptions.None();
+
+            if (_originalSide is object) _originalSide.Touch.Options = _touchOptions;
+            if (_modifiedSide is object) _modifiedSide.Touch.Options = _touchOptions;
+
+            return this;
+        }
+
         /// <summary>
         /// Adjusts the Monaco construction options before creation - the escape hatch for options
         /// this wrapper doesn't surface. <see cref="DiffEditorOptions"/> covers the common ones; it
@@ -558,6 +582,9 @@ namespace Tesserae.Monaco
 
             HoverEntryGuard.Install(Editor.getOriginalEditor(), Disposables);
             HoverEntryGuard.Install(Editor.getModifiedEditor(), Disposables);
+
+            _originalSide.Touch.Options = _touchOptions;
+            _modifiedSide.Touch.Options = _touchOptions;
 
             SetModels();
 

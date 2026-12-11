@@ -27,7 +27,10 @@ word list.
 
 Beyond the providers: decorations and glyph-margin icons, content/overlay widgets and view zones,
 multi-document hosting with per-document view state, the editor events, actions and keybindings, typed
-options, and configuration for Monaco's bundled JSON/TypeScript/CSS/HTML services. Monaco itself is
+options, and configuration for Monaco's bundled JSON/TypeScript/CSS/HTML services. On a phone or a tablet
+every component works by touch with nothing to opt into — scrolling hands over to the page, press and hold
+selects, a bar copies, a pinch zooms, line numbers report clicks for permalinks — and narrow screens get a
+compact gutter and wrapped viewers. Monaco itself is
 reached through typed `[External]` declarations rather than script strings. See the package
 [README](Tesserae.Monaco/README.md) for the full surface.
 

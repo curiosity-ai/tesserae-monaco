@@ -84,12 +84,46 @@ configuration (options, events, actions, widgets) is recorded and replayed, and 
 | Built-ins | `Format`, `FormatSelection`, `ShowFind`, `ShowReplace`, `ToggleLineComment`, `ShowSuggestions`, `GoToDefinition`, `ShowReferences`, `StartRename`, `ShowOutline`, `ShowQuickFixes`, `ShowParameterHints` |
 | Events | `OnFocused`, `OnBlurred`, `OnWidgetFocused/Blurred`, `OnKeyDown/Up`, `OnMouseDown/Up/Move/Leave`, `OnContextMenu`, `OnPaste`, `OnScrollChanged`, `OnCursorPositionChanged`, `OnSelectionChanged`, `OnContentChanged`, `OnModelChanged`, `OnLanguageChanged`, `OnConfigurationChanged`, `OnLayoutChanged`, `OnContentSizeChanged`, `OnAttemptReadOnlyEdit`, `OnEditorDisposed`, `OnRendered` |
 | Options | `ReadOnly`, `WordWrap`, `Minimap`, `LineNumbers`, `GlyphMargin`, `Folding`, `StickyScroll`, `IndentGuides`, `Rulers`, `RenderWhitespace`, `RenderControlCharacters`, `RenderLineHighlight`, `OccurrencesHighlight`, `FontSize`, `FontFamily`, `LineHeight`, `LetterSpacing`, `FontLigatures`, `CursorStyle`, `CursorBlinking`, `Padding`, `Placeholder`, `ReadOnlyMessage`, `DomReadOnly`, `Links`, `MouseWheelZoom`, `SmoothScrolling`, `UnicodeHighlight`, `ScrollBeyondLastLine`, `BracketPairColorization`, `ContextMenu`, `QuickSuggestions`, `QuickSuggestionsDelay`, `AcceptSuggestionOnEnter`, `TabCompletion`, `SemanticHighlighting`, `AriaLabel`, `AccessibilitySupport`, `Theme`, `AutomaticLayout`, `SetOption(name, value)` |
+| Phones and tablets | `Touch(o => …)`, `Touch(bool)`, `Responsive(enabled, breakpoint)`, `IsCompact`, `OnLineNumberClick`, `HighlightLines`, `HighlightLine`, `ClearHighlightedLines` — see below |
 | Escape hatch | `Surface` — an `EditorSurface` over the live editor; `Editor` — the declared `IStandaloneCodeEditor`; `SetRawOption(name, value)` for an option `EditorOptions` does not name; `Options(o => …)`, `Layout()`, `Dispose()` |
 
 **`Trigger` vs `RunAction`.** `Trigger(id)` reaches everything, including commands Monaco binds by
 keybinding rule; `RunAction(id)` only sees the editor's own actions but tells you whether the id
 matched. The navigation commands are keybinding rules, so `RunAction("editor.action.revealDefinition")`
 returns false while `Trigger` on the same id works — hence the `GoToDefinition()` shorthands above.
+
+### Phones and tablets
+
+Every editor, viewer and diff works on a touch screen with nothing to opt into. Monaco itself only
+answers a tap (caret), a double tap (word) and a one-finger pan (scroll the editor); on top of that:
+
+| Gesture | Result |
+|---|---|
+| Pan past the editor's edge | The page scrolls on, momentum included. An auto-height editor, with nothing of its own to scroll, passes every vertical pan to the page. |
+| Press and hold, then drag | Selects from the word under the finger. On the line numbers it selects whole lines. |
+| A selection made by touch | A bar above it: Copy, Select all; Cut and Paste when editable; Info (the hover) when an `OnHover` is wired; ⋯ for the context menu when it is on. |
+| Two fingers | Change the font size (`TouchOptions.MinFontSize`..`MaxFontSize`). |
+| Tap a read-only editor | Moves the caret without raising the soft keyboard. |
+
+Below 600px (on a touch device, or in a window that narrow) the line-number gutter shrinks and a
+`CodeViewer` wraps long lines; it switches back when the editor widens. On a device without hover the
+folding chevrons always show and the scrollbars are thinner. A typed setter the host calls (`WordWrap`,
+`LineNumbers`, …) wins over all of it.
+
+```csharp
+MonacoEditor.Viewer()
+    .Touch(t => t.PinchToZoom = false)       // or .Touch(false) for Monaco's own behaviour
+    .Responsive(breakpoint: 480)             // or .Responsive(false)
+    .OnLineNumberClick(click =>              // mouse, pen and finger; Shift or a drag gives a range
+    {
+        viewer.HighlightLines(click.FromLine, click.ToLine);
+        router.Replace(click.IsRange ? $"#L{click.FromLine}-L{click.ToLine}" : $"#L{click.FromLine}");
+    })
+    .HighlightLine(40).RevealLineInCenter(40);   // opening a permalink
+```
+
+`MonacoEditor.IsCoarsePointer`, `HasNoHover` and `IsTouchDevice` answer the same questions for a host's
+own layout, and `TouchText` holds the bar's words for a host that translates.
 
 A component is **remountable**: leaving the DOM disposes the editor (the alternative leaks one per
 detach) but the component re-arms, so being re-added rebuilds it and replays the configuration, text
@@ -492,7 +526,8 @@ can be mounted before its first server round trip.
 | Comparison | `IgnoreTrimWhitespace`, `RenderIndicators`, `ShowMoves`, `MaxComputationTime`, `Editable`, `OriginalEditable`, `RenderMarginRevertIcon` |
 | Results | `GetLineChanges`, `ChangeCount`, `IsIdentical`, `OnDiffUpdated` |
 | Navigation | `GoToNextDifference`, `GoToPreviousDifference` |
-| Sides | `OriginalSide`, `ModifiedSide` — an `EditorSurface` each, for decorating or subscribing to one pane |
+| Sides | `OriginalSide`, `ModifiedSide` — an `EditorSurface` each, for decorating or subscribing to one pane (`OnLineNumberClick` and `HighlightLines` included) |
+| Touch | `Touch(o => …)`, `Touch(bool)` — both sides, as for the editor |
 | Escape hatch | `Editor` — the declared `IStandaloneDiffEditor`; `SetRawOption(name, value)`, `Options(o => …)` |
 
 The diff is computed on a worker, so read `ChangeCount` or `GetLineChanges` from `OnDiffUpdated` —

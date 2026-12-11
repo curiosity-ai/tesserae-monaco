@@ -116,6 +116,8 @@ namespace Tesserae.Monaco
 
             HoverEntryGuard.Install(editor, Disposables);
 
+            BindTouch();
+
             ApplyIndentation();
 
             foreach (var op in _configured)
@@ -125,6 +127,7 @@ namespace Tesserae.Monaco
 
             RestoreSavedViewState();
             ApplyPendingDecorations();
+            ApplyHighlight();
 
             // After the replay, so a restored revision lands on an editor that already has its
             // options, its events and its own remembered view state rather than racing them.
@@ -1322,6 +1325,201 @@ namespace Tesserae.Monaco
         /// Off by default: the component already drives <c>layout()</c>.
         /// </summary>
         public T AutomaticLayout(bool enabled = true) => Option(o => o.automaticLayout = enabled);
+
+        #endregion
+
+        #region Phones and tablets
+
+        private TouchOptions _touchOptions = TouchOptions.Default();
+        private bool         _responsive   = true;
+        private double       _breakpoint   = DEFAULT_COMPACT_BREAKPOINT;
+        private bool?        _compact;
+        private int          _highlightFirst, _highlightLast;
+
+        /// <summary>The width, in pixels, below which <see cref="Responsive"/> lays the editor out for a narrow screen.</summary>
+        public const double DEFAULT_COMPACT_BREAKPOINT = 600;
+
+        // The options Responsive writes. A typed setter the host called for one of them wins over it.
+        private static readonly string[] ADAPTIVE_KEYS = { "lineNumbersMinChars", "lineDecorationsWidth", "wordWrap", "showFoldingControls" };
+
+        /// <summary>
+        /// Adjusts how the editor answers a finger - see <see cref="TouchOptions"/>. Everything is on by default
+        /// and reacts to touch input only, so a desktop sees no difference.
+        /// </summary>
+        public T Touch(Action<TouchOptions> configure)
+        {
+            configure?.Invoke(_touchOptions);
+
+            return Self;
+        }
+
+        /// <summary>Turns every touch behaviour on (the default) or off, leaving touch to Monaco alone.</summary>
+        public T Touch(bool enabled)
+        {
+            _touchOptions = enabled ? TouchOptions.Default() : TouchOptions.None();
+
+            if (_surface is object) _surface.Touch.Options = _touchOptions;
+
+            return Self;
+        }
+
+        /// <summary>
+        /// Lays the editor out for the width it has, which is on by default. Below <paramref name="breakpoint"/>
+        /// pixels - on a touch device, or in a window that is itself that narrow, so a small editor in a desktop
+        /// layout is left alone - the line-number gutter narrows (room for 3 digits rather than 5, a 4px decoration strip rather
+        /// than 10) and a <see cref="CodeViewer"/> wraps long lines, and it switches back when the editor widens - a
+        /// phone turned to landscape, a panel dragged wider. On a device with no hover (a phone, a tablet) the folding
+        /// chevrons always show, since there is nothing to reveal them, and the scrollbars are thinner, since a finger
+        /// scrolls the text itself. A typed setter for any of these (<see cref="WordWrap"/>, <see cref="LineNumbers(bool)"/>,
+        /// <see cref="SetRawOption"/>) wins over it.
+        /// </summary>
+        public T Responsive(bool enabled = true, double breakpoint = DEFAULT_COMPACT_BREAKPOINT)
+        {
+            _responsive = enabled;
+            _breakpoint = breakpoint;
+
+            if (_surface is object)
+            {
+                _compact = null;
+
+                if (enabled) AdaptToWidth();
+                else         ApplyAdaptive(compact: false);
+            }
+
+            return Self;
+        }
+
+        /// <summary>Whether the editor is currently laid out for a narrow width (see <see cref="Responsive"/>).</summary>
+        public bool IsCompact => _compact == true;
+
+        /// <summary>
+        /// Reports a click or tap on the line numbers - and, by touch, a press-and-drag down them - with the lines
+        /// chosen. Shift extends from the previous click. Shaped for line permalinks: pair it with
+        /// <see cref="HighlightLines"/> and the host's router.
+        /// </summary>
+        public T OnLineNumberClick(Action<LineNumberClick> handler) => Configure(s => s.OnLineNumberClick(handler));
+
+        /// <summary>
+        /// Marks lines as the ones a link points at - tinted, with a bar in the gutter - replacing any highlighted
+        /// before. Kept across a remount. Pair with <see cref="RevealLineInCenter"/> to bring them into view.
+        /// </summary>
+        public T HighlightLines(int firstLine, int lastLine)
+        {
+            _highlightFirst = Math.Min(firstLine, lastLine);
+            _highlightLast  = Math.Max(firstLine, lastLine);
+
+            return Live(s => s.HighlightLines(_highlightFirst, _highlightLast));
+        }
+
+        /// <summary>Highlights one line - see <see cref="HighlightLines"/>.</summary>
+        public T HighlightLine(int lineNumber) => HighlightLines(lineNumber, lineNumber);
+
+        /// <summary>Removes the highlight <see cref="HighlightLines"/> put on.</summary>
+        public T ClearHighlightedLines()
+        {
+            _highlightFirst = 0;
+            _highlightLast  = 0;
+
+            return Live(s => s.ClearHighlightedLines());
+        }
+
+        /// <summary>Whether a long line wraps while the editor is compact. A viewer is for reading, so it does.</summary>
+        protected virtual bool WrapsWhenCompact => false;
+
+        /// <summary>Whether the touch bar offers "Info", which shows the hover at the selection.</summary>
+        protected virtual bool OffersTouchInfo => false;
+
+        /// <summary>
+        /// Writes the width- and device-dependent defaults into the construction options. Derived components call
+        /// it after <see cref="MonacoComponent.BuildBaseOptions"/> and before <see cref="MonacoComponent.FinishOptions"/>,
+        /// so the host's own setters still win.
+        /// </summary>
+        protected void ApplyResponsiveOptions(EditorOptions options, HTMLElement container)
+        {
+            if (!_responsive) return;
+
+            _compact = IsNarrow(container.clientWidth);
+
+            WriteAdaptive(options, _compact == true);
+
+            if (MonacoEditor.IsCoarsePointer)
+            {
+                options.scrollbar                         = options.scrollbar ?? new ScrollbarOptions();
+                options.scrollbar.verticalScrollbarSize   = 10;
+                options.scrollbar.horizontalScrollbarSize = 10;
+            }
+        }
+
+        // Narrow means narrow on a narrow screen: an editor in a desktop's side panel is small by the host's choice and
+        // keeps the desktop layout, while a phone's - or a desktop window dragged down to a phone's width - does not.
+        private bool IsNarrow(double width)
+            => width > 0 && width < _breakpoint && (MonacoEditor.IsCoarsePointer || window.innerWidth < _breakpoint);
+
+        private void WriteAdaptive(EditorOptions options, bool compact)
+        {
+            options.lineNumbersMinChars  = compact ? 3 : 5;
+            options.lineDecorationsWidth = compact ? 4 : 10;
+
+            if (WrapsWhenCompact) options.wordWrap = compact || _wordWrap ? "on" : "off";
+
+            options.showFoldingControls = MonacoEditor.HasNoHover ? "always" : "mouseover";
+        }
+
+        public override void Layout()
+        {
+            AdaptToWidth();
+
+            base.Layout();
+        }
+
+        private void AdaptToWidth()
+        {
+            if (!_responsive || _surface is null) return;
+
+            var width = StylingContainer.clientWidth;
+
+            if (width <= 0) return;
+
+            var compact = IsNarrow(width);
+
+            if (_compact == compact) return;
+
+            ApplyAdaptive(compact);
+        }
+
+        private void ApplyAdaptive(bool compact)
+        {
+            _compact = compact;
+
+            var patch = new EditorOptions();
+
+            WriteAdaptive(patch, compact);
+
+            // What the host set through a typed setter stays as it set it.
+            var own = new EditorOptions();
+
+            foreach (var set in _optionSetters) set(own);
+
+            foreach (var key in ADAPTIVE_KEYS)
+            {
+                var value = Script.Get<object>(own, key);
+
+                if (!(value is null)) Script.Set(patch, key, value);
+            }
+
+            _surface.UpdateOptions(patch);
+        }
+
+        private void BindTouch()
+        {
+            _surface.Touch.Options    = _touchOptions;
+            _surface.Touch.OffersInfo = () => OffersTouchInfo;
+        }
+
+        private void ApplyHighlight()
+        {
+            if (_highlightFirst > 0) _surface.HighlightLines(_highlightFirst, _highlightLast);
+        }
 
         #endregion
     }

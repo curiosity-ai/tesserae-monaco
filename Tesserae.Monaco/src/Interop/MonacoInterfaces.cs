@@ -119,6 +119,23 @@ namespace Tesserae.Monaco
         double getScrollLeft();
         void   setScrollLeft(double scrollLeft);
         double getScrollHeight();
+        double getScrollWidth();
+
+        /// <summary>
+        /// Scrolls both axes at once. Monaco clamps the values to what the content allows, which is how a
+        /// touch pan finds out how much of its movement the editor could not use. <paramref name="scrollType"/>
+        /// is Monaco's <c>ScrollType</c>: 0 smooth, 1 immediate.
+        /// </summary>
+        void setScrollPosition(ScrollPositionChange position, int scrollType);
+
+        /// <summary>Where the editor's parts are laid out, in pixels - the gutter, the content, the scrollbars.</summary>
+        IEditorLayoutInfo getLayoutInfo();
+
+        /// <summary>
+        /// What is under a point given in viewport coordinates - the same answer a mouse event carries, for a
+        /// gesture that is not a mouse event (a finger). Null outside the editor.
+        /// </summary>
+        IMouseTarget getTargetAtClientPoint(double clientX, double clientY);
 
         /// <summary>The height the content needs, in pixels - what to size a container to.</summary>
         double getContentHeight();
@@ -433,6 +450,7 @@ namespace Tesserae.Monaco
         int lineNumbers { get; }
         int glyphMargin { get; }
         int minimap { get; }
+        int contextmenu { get; }
 
         /// <summary>
         /// Which modifier adds a cursor - <c>"ctrlCmd"</c> or <c>"altKey"</c>. Worth knowing because
@@ -455,6 +473,30 @@ namespace Tesserae.Monaco
     public interface IStringOptions
     {
         string getOption(int optionId);
+    }
+
+    /// <summary>
+    /// Reads a boolean option off an editor, for the same reason <see cref="IStringOptions"/> exists: one more
+    /// declaration of <c>getOption</c> on <see cref="IStandaloneCodeEditor"/> would be emitted as <c>getOption$1</c>.
+    /// </summary>
+    [External]
+    [Convention(Notation.None)]
+    public interface IBoolOptions
+    {
+        bool getOption(int optionId);
+    }
+
+    /// <summary>Monaco's <c>EditorLayoutInfo</c>: the editor's parts, in pixels. Only what this package reads.</summary>
+    [External]
+    [Convention(Notation.None)]
+    public interface IEditorLayoutInfo
+    {
+        double width { get; }
+        double height { get; }
+        double contentLeft { get; }
+        double contentWidth { get; }
+        double verticalScrollbarWidth { get; }
+        double horizontalScrollbarHeight { get; }
     }
 
     /// <summary><c>monaco.languages</c>.</summary>
