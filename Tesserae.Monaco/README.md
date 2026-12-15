@@ -506,7 +506,7 @@ with no identity yet — which is not written to the URL until it joins the cata
 | Area | Members |
 |---|---|
 | Catalog | `Documents`, `Add`, `Remove`, `Folder`, `SetStatus`, `Catalog`, `GetDocument` |
-| Tabs | `Open(id)`, `Open(document)`, `Select`, `CloseAsync`, `CloseAllAsync`, `OpenDocumentIds`, `ActiveDocumentId`, `ActiveDocument`, `IsOpen`, `EditorOf` |
+| Tabs | `Open(id)`, `Open(document)`, `Select`, `Reveal`, `RevealInTree`, `CloseAsync`, `CloseAllAsync`, `OpenDocumentIds`, `ActiveDocumentId`, `ActiveDocument`, `IsOpen`, `EditorOf` |
 | Saving | `SaveAsync(id)`, `SaveAllAsync`, `IsDirty`, `HasUnsavedChanges`, `MarkDirty`, `ConfirmClose` |
 | Configuration | `ConfigureEditor`, `Landing`, `TreeWidth`, `FilterPlaceholder`, `FilterActions`, `TreeHeader`, `Search`, `QuickOpen`, `PersistInUrl`, `PersistLayout` |
 | Events | `OnActiveChanged`, `OnOpened`, `OnClosed`, `OnSaved`, `OnDirtyChanged` |

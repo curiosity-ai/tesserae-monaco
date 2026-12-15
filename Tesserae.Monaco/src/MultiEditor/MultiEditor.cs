@@ -61,6 +61,7 @@ namespace Tesserae.Monaco
         private readonly List<string>                       _openOrder   = new List<string>();
         private readonly Dictionary<string, bool>           _expanded    = new Dictionary<string, bool>();
         private readonly Dictionary<string, Tree.Item>      _docItems    = new Dictionary<string, Tree.Item>();
+        private          string                             _pendingTreeReveal;
         private readonly Dictionary<string, Tree.Item>      _folderItems = new Dictionary<string, Tree.Item>();
         private readonly Dictionary<Tree.Item, string>      _docByItem   = new Dictionary<Tree.Item, string>();
         private readonly List<string>                       _pendingOpen = new List<string>();
@@ -399,6 +400,50 @@ namespace Tesserae.Monaco
             tab.Focus();
 
             return this;
+        }
+
+        /// <summary>
+        /// Opens every folder above a document's row in the tree and scrolls the row into view, so the tree shows where
+        /// the document in front lives. The folders stay open, as if the user had opened them. A document the catalog
+        /// has not delivered yet is revealed when it arrives.
+        /// </summary>
+        public MultiEditor RevealInTree(string id)
+        {
+            if (!_docItems.TryGetValue(id ?? "", out var row))
+            {
+                _pendingTreeReveal = id;
+                return this;
+            }
+
+            _pendingTreeReveal = null;
+
+            var path = _documents[id].FolderPath;
+
+            while (path.Length > 0)
+            {
+                if (_folderItems.TryGetValue(path, out var folder)) folder.Expanded();
+
+                var slash = path.LastIndexOf('/');
+                path = slash > 0 ? path.Substring(0, slash) : "";
+            }
+
+            //The rows of a folder opened just now are laid out on the next frame.
+            requestAnimationFrame(_ => ScrollRowIntoView(row));
+
+            return this;
+        }
+
+        private void ScrollRowIntoView(Tree.Item row)
+        {
+            var scroller = _treeScroll.Render();
+            var element  = row.Render();
+            var top      = element.getBoundingClientRect().As<DOMRect>().top - scroller.getBoundingClientRect().As<DOMRect>().top;
+            var height   = element.querySelector(".tss-tree-item-content") is HTMLElement header ? header.offsetHeight : element.offsetHeight;
+
+            if (top < 0 || top + height > scroller.clientHeight)
+            {
+                scroller.scrollTop += top - (scroller.clientHeight - height) / 2;
+            }
         }
 
         /// <summary>
@@ -1244,6 +1289,8 @@ namespace Tesserae.Monaco
 
             // The tree was emptied and refilled, which puts its scroll offset back to zero.
             _treeScroll.Render().scrollTop = scrollTop;
+
+            if (_pendingTreeReveal is object) RevealInTree(_pendingTreeReveal);
         }
 
         private Tree.Item EnsureFolder(string path)
