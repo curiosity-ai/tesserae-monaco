@@ -512,7 +512,11 @@ Decisions that shape it, each the cheapest way to a behaviour a user notices:
   caret into an editor is a page load that scrolls somewhere the user did not ask for - and a click on a
   document whose text is still loading has no editor to focus yet, so `OpenTab.Focus` records the intent
   and the editor's `OnRendered` spends it. `Reveal(id)` is that half on its own, for a host that wants to
-  bring an open document forward without opening one that is not. The strip is checked as well as the open
+  bring an open document forward without opening one that is not. `RevealInTree(id)` is the tree's half: it opens every folder
+  above the document (through `Tree.Item.Expanded`, so the expansion is remembered and persisted like a user's) and
+  scrolls the row into view on the next frame, once the opened folder's rows are laid out. A host whose documents are
+  opened from somewhere other than the tree calls it from `OnActiveChanged`; an id the catalog does not have yet is
+  kept and revealed when `Documents(...)` delivers it. The strip is checked as well as the open
   set (`_tabs.TabIds.Contains`) before a tab is added, so a tab the pivot still carries under an id the
   shell has forgotten is removed rather than joined by a twin under the same key.
 - **Two pieces of the pivot's state outlive a closed tab, and both cost a bug.** `RemoveTab` leaves
